@@ -1,0 +1,333 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Filigrane</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial,
+          sans-serif;
+        background: #0f0f0f;
+        color: #e0e0e0;
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+      }
+      h1 {
+        margin: 2rem 0 0.5rem;
+        font-size: 1.8rem;
+        font-weight: 300;
+        letter-spacing: 0.1em;
+      }
+      p.subtitle {
+        color: #888;
+        margin-bottom: 2rem;
+        font-size: 0.9rem;
+      }
+      .controls {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 1rem;
+        justify-content: center;
+        align-items: end;
+        margin-bottom: 1.5rem;
+        max-width: 700px;
+        width: 90%;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+      }
+      .field label {
+        font-size: 0.75rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #999;
+      }
+      .field input[type="text"],
+      .field input[type="range"] {
+        background: #1a1a1a;
+        border: 1px solid #333;
+        color: #e0e0e0;
+        border-radius: 6px;
+        padding: 0.5rem 0.75rem;
+        font-size: 0.95rem;
+      }
+      .field input[type="text"]:focus {
+        outline: none;
+        border-color: #555;
+      }
+      .field input[type="range"] {
+        padding: 0.3rem 0;
+        border: none;
+        background: none;
+      }
+      .drop-zone {
+        width: 90%;
+        max-width: 700px;
+        border: 2px dashed #333;
+        border-radius: 12px;
+        padding: 3rem;
+        text-align: center;
+        cursor: pointer;
+        transition:
+          border-color 0.2s,
+          background 0.2s;
+        margin-bottom: 1.5rem;
+      }
+      .drop-zone:hover,
+      .drop-zone.dragover {
+        border-color: #666;
+        background: #1a1a1a;
+      }
+      .drop-zone p {
+        color: #888;
+        font-size: 0.95rem;
+      }
+      .drop-zone input {
+        display: none;
+      }
+      .preview-area {
+        width: 90%;
+        max-width: 900px;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        margin-bottom: 3rem;
+      }
+      canvas {
+        max-width: 100%;
+        max-height: 70vh;
+        border-radius: 8px;
+        background: #1a1a1a;
+        object-fit: contain;
+      }
+      .actions {
+        margin-top: 1rem;
+        display: flex;
+        gap: 1rem;
+      }
+      button {
+        background: #e0e0e0;
+        color: #111;
+        border: none;
+        border-radius: 6px;
+        padding: 0.6rem 1.5rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+        font-weight: 500;
+        transition: background 0.2s;
+      }
+      button:hover {
+        background: #fff;
+      }
+      button:disabled {
+        opacity: 0.3;
+        cursor: default;
+      }
+      .opacity-value {
+        font-variant-numeric: tabular-nums;
+        min-width: 2.5em;
+        text-align: right;
+        color: #ccc;
+        font-size: 0.85rem;
+      }
+      .range-row {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+      .hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Filigrane</h1>
+    <p class="subtitle">
+      Filigrane en local, rien n'est envoy&eacute; sur internet.
+    </p>
+
+    <div class="controls">
+      <div class="field" style="flex: 1; min-width: 200px">
+        <label for="text">Texte du filigrane</label>
+        <input
+          type="text"
+          id="text"
+          value="CONFIDENTIEL"
+          placeholder="Texte du filigrane"
+        />
+      </div>
+      <div class="field">
+        <label>Opacit&eacute;</label>
+        <div class="range-row">
+          <input type="range" id="opacity" min="1" max="255" value="80" />
+          <span class="opacity-value" id="opacity-value">80</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="drop-zone" id="drop-zone">
+      <p>Glissez une image ici ou cliquez pour en choisir une</p>
+      <input type="file" id="file-input" accept="image/*" />
+    </div>
+
+    <div class="preview-area">
+      <canvas id="canvas" class="hidden"></canvas>
+      <div class="actions">
+        <button id="download-btn" disabled>T&eacute;l&eacute;charger</button>
+      </div>
+    </div>
+
+    <script>
+      const dropZone = document.getElementById("drop-zone");
+      const fileInput = document.getElementById("file-input");
+      const textInput = document.getElementById("text");
+      const opacityInput = document.getElementById("opacity");
+      const opacityValue = document.getElementById("opacity-value");
+      const canvas = document.getElementById("canvas");
+      const ctx = canvas.getContext("2d");
+      const downloadBtn = document.getElementById("download-btn");
+
+      let currentImage = null;
+      let currentFileName = "";
+
+      // --- Drop zone ---
+      dropZone.addEventListener("click", () => fileInput.click());
+      dropZone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropZone.classList.add("dragover");
+      });
+      dropZone.addEventListener("dragleave", () =>
+        dropZone.classList.remove("dragover"),
+      );
+      dropZone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropZone.classList.remove("dragover");
+        const file = e.dataTransfer.files[0];
+        if (file && file.type.startsWith("image/")) loadFile(file);
+      });
+      fileInput.addEventListener("change", () => {
+        if (fileInput.files[0]) loadFile(fileInput.files[0]);
+      });
+
+      // --- Controls ---
+      opacityInput.addEventListener("input", () => {
+        opacityValue.textContent = opacityInput.value;
+        if (currentImage) render();
+      });
+      textInput.addEventListener("input", () => {
+        if (currentImage) render();
+      });
+
+      // --- Load image ---
+      function loadFile(file) {
+        currentFileName = file.name;
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onload = () => {
+            currentImage = img;
+            render();
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      }
+
+      // --- Render watermark ---
+      function render() {
+        const img = currentImage;
+        const text = textInput.value || "FILIGRANE";
+        const opacity = parseInt(opacityInput.value, 10);
+        const w = img.width;
+        const h = img.height;
+
+        canvas.width = w;
+        canvas.height = h;
+        canvas.classList.remove("hidden");
+
+        // Draw original image
+        ctx.drawImage(img, 0, 0);
+
+        // Font size proportional to image (same formula as Python)
+        const fontSize = Math.max(16, Math.floor(Math.min(w, h) / 12));
+        const font = `${fontSize}px Helvetica, Arial, sans-serif`;
+        ctx.font = font;
+
+        // Measure text
+        const metrics = ctx.measureText(text);
+        const tw = metrics.width;
+        const th = fontSize; // approx height
+
+        // Spacing between repetitions
+        const spacingX = tw + fontSize * 2;
+        const spacingY = th + fontSize * 2;
+
+        // Diagonal of the image
+        const diag = Math.ceil(Math.hypot(w, h));
+
+        // Create offscreen canvas for the rotated overlay
+        const off = new OffscreenCanvas(diag * 2, diag * 2);
+        const offCtx = off.getContext("2d");
+
+        // Fill with repeated text
+        const r = 80,
+          g = 80,
+          b = 80;
+        offCtx.font = font;
+        offCtx.fillStyle = `rgba(${r},${g},${b},${(opacity / 255).toFixed(3)})`;
+        offCtx.textBaseline = "top";
+
+        for (let y = 0; y < diag * 2; y += spacingY) {
+          for (let x = 0; x < diag * 2; x += spacingX) {
+            offCtx.fillText(text, x, y);
+          }
+        }
+
+        // Rotate 35 degrees around center
+        const angle = (35 * Math.PI) / 180;
+        const cx = diag;
+        const cy = diag;
+
+        // Draw rotated overlay onto main canvas, cropped to image bounds
+        ctx.save();
+        ctx.translate(w / 2, h / 2);
+        ctx.rotate(angle);
+        ctx.drawImage(off, -cx, -cy);
+        ctx.restore();
+
+        downloadBtn.disabled = false;
+      }
+
+      // --- Download ---
+      downloadBtn.addEventListener("click", () => {
+        const ext = currentFileName.split(".").pop().toLowerCase();
+        const baseName = currentFileName.replace(/\.[^.]+$/, "");
+        const mimeType = ext === "png" ? "image/png" : "image/jpeg";
+        const outExt = ext === "png" ? "png" : "jpg";
+
+        canvas.toBlob(
+          (blob) => {
+            const a = document.createElement("a");
+            a.href = URL.createObjectURL(blob);
+            a.download = `${baseName}_watermarked.${outExt}`;
+            a.click();
+            URL.revokeObjectURL(a.href);
+          },
+          mimeType,
+          0.95,
+        );
+      });
+    </script>
+  </body>
+</html>
